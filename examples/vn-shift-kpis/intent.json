@@ -1,0 +1,31 @@
+{
+  "module": "kpi-threshold",
+  "version": 1,
+  "workbook": "vn-retail-shift-demo",
+  "sheetName": "KPI ca bán hàng",
+  "kpis": [
+    {
+      "code": "DAILY_REVENUE",
+      "name": "Doanh thu trong ngày",
+      "actual": 48200000,
+      "target": 50000000,
+      "warnBelow": 45000000,
+      "unit": "đ/ngày"
+    },
+    {
+      "code": "PACKED_ORDERS",
+      "name": "Đơn đã đóng gói",
+      "actual": 42,
+      "target": 40,
+      "unit": "đơn"
+    },
+    {
+      "code": "ON_TIME_SHARE",
+      "name": "Tỷ lệ giao đúng hẹn",
+      "actual": 0.89,
+      "target": 0.95,
+      "warnBelow": 0.90,
+      "unit": "tỷ lệ (0–1)"
+    }
+  ]
+}
