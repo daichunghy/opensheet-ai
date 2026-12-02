@@ -82,6 +82,9 @@ node dist/cli.js apply-memory /tmp/opensheet-plan.json
 
 `apply-memory` prints the receipt. Add `--apply` to execute a cloned workbook instead of dry-run, and `--print-workbook` to include the workbook object.
 
+Vietnamese quickstart: [ba KPI bàn giao ca bán hàng](examples/vn-shift-kpis/guide.md)
+shows numeric VND inputs, a dry run, and a new XLSX preserving Vietnamese labels.
+
 ## Library example
 
 ```ts
