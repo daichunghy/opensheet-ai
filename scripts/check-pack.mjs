@@ -51,6 +51,8 @@ const required = [
   "examples/gap-map.json",
   "examples/inventory-revenue/sample.xlsx",
   "examples/service-quality/sample.xlsx",
+  "examples/vn-shift-kpis/guide.md",
+  "examples/vn-shift-kpis/intent.json",
 ];
 const missing = required.filter((path) => !paths.includes(path));
 if (missing.length > 0) {

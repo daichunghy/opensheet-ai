@@ -96,6 +96,26 @@ describe("offline release-candidate gate", () => {
     }
   });
 
+  it.each([
+    "examples/vn-shift-kpis/guide.md",
+    "examples/vn-shift-kpis/intent.json",
+  ])("rejects a package missing the Vietnamese quickstart file %s", (file) => {
+    const report = checkReleaseCandidate({
+      root,
+      packRunner: () => ({
+        status: 0,
+        stdout: packJson(REQUIRED_PACK_FILES.filter((path) => path !== file)),
+        stderr: "",
+      }),
+    });
+
+    expect(report.status).toBe("fail");
+    expect(report.failures).toContainEqual({
+      check: "package-surfaces",
+      message: `Missing packed files: ${file}`,
+    });
+  });
+
   it("allows explicit negative support/adoption boundaries but rejects affirmative claims", () => {
     const findings = findProhibitedDocumentationClaims([
       {
