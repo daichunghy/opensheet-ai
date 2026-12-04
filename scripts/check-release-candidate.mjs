@@ -17,6 +17,8 @@ export const REQUIRED_REPOSITORY_FILES = [
   "docs/release-and-rollback.md",
   "examples/inventory-revenue/sample.xlsx",
   "examples/service-quality/sample.xlsx",
+  "examples/vn-shift-kpis/guide.md",
+  "examples/vn-shift-kpis/intent.json",
 ];
 
 export const REQUIRED_PACK_FILES = [
@@ -46,6 +48,8 @@ export const REQUIRED_PACK_FILES = [
   "examples/service-quality/guide.md",
   "examples/service-quality/intent.json",
   "examples/service-quality/sample.xlsx",
+  "examples/vn-shift-kpis/guide.md",
+  "examples/vn-shift-kpis/intent.json",
 ];
 
 const FORBIDDEN_PACK_ROOTS = ["src", "test", "fixtures", "scripts"];

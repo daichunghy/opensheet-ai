@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { access, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -27,6 +27,8 @@ const requiredFiles = [
   "schemas/intent.kpi-threshold.v1.schema.json",
   "examples/scale-bank.json",
   "examples/gap-map.json",
+  "examples/vn-shift-kpis/guide.md",
+  "examples/vn-shift-kpis/intent.json",
 ];
 
 const importProbe = `
@@ -193,6 +195,51 @@ try {
       `${cliResult.stderr || ""}${cliResult.stdout || ""}clean-room CLI compile failed (status ${String(cliResult.status)})`,
     );
   }
+
+  const vnPlan = join(consumerRoot, "vn-plan.json");
+  const vnOutput = join(consumerRoot, "kpi-ca-ban-hang.xlsx");
+  const installedCli = (...args) => {
+    const result = spawnSync(process.execPath, [join(packageRoot, "dist/cli.js"), ...args], {
+      cwd: consumerRoot,
+      encoding: "utf8",
+    });
+    if (result.status !== 0) {
+      throw new Error(`Vietnamese quickstart CLI ${args[0]} failed: ${result.stderr || result.stdout || result.error?.message}`);
+    }
+    return result.stdout;
+  };
+  await writeFile(vnPlan, installedCli("compile", join(packageRoot, "examples/vn-shift-kpis/intent.json")));
+  installedCli("validate", vnPlan);
+  const vnApply = ["apply-xlsx", vnPlan, "--out", vnOutput];
+  if (JSON.parse(installedCli(...vnApply)).status !== "dry-run") {
+    throw new Error("Vietnamese quickstart did not return a dry-run receipt");
+  }
+  try {
+    await stat(vnOutput);
+    throw new Error("Vietnamese quickstart dry run created a workbook");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  if (JSON.parse(installedCli(...vnApply, "--apply")).status !== "applied") {
+    throw new Error("Vietnamese quickstart did not return an applied receipt");
+  }
+
+  const readback = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { createRequire } from "node:module";
+    const ExcelJS = createRequire(process.argv[2])("exceljs");
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.readFile(process.argv[1]);
+    const sheet = workbook.getWorksheet("KPI ca bán hàng");
+    assert.ok(sheet, "Vietnamese worksheet name not preserved");
+    assert.equal(sheet.getCell("B2").value, "Doanh thu trong ngày");
+    assert.equal(sheet.getCell("C2").value, 48200000);
+    assert.equal(sheet.getCell("G2").value, "đ/ngày");
+  `, vnOutput, join(packageRoot, "package.json")], { cwd: consumerRoot, encoding: "utf8" });
+  if (readback.status !== 0) {
+    throw new Error(`Vietnamese quickstart XLSX readback failed: ${readback.stderr || readback.stdout || readback.error?.message}`);
+  }
+  process.stdout.write("clean-room Vietnamese KPI quickstart: pass\n");
 
   process.stdout.write("clean-room pack/install/import: pass\n");
 } catch (error) {
