@@ -205,7 +205,7 @@ export async function runCli(
       : createEmptyWorkbook(compiled.plan.target.workbook);
     const result = executeInMemory(compiled.plan, workbook, { dryRun: !apply });
     print(printWorkbook ? result : result.receipt, io.stdout);
-    return 0;
+    return result.receipt.status === "blocked" ? 1 : 0;
   }
 
   if (command === "apply-xlsx") {

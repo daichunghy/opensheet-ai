@@ -80,7 +80,7 @@ node dist/cli.js validate /tmp/opensheet-plan.json
 node dist/cli.js apply-memory /tmp/opensheet-plan.json
 ```
 
-`apply-memory` prints the receipt. Add `--apply` to execute a cloned workbook instead of dry-run, and `--print-workbook` to include the workbook object.
+`apply-memory` prints the receipt. Add `--apply` to execute a cloned workbook instead of dry-run, and `--print-workbook` to include the workbook object. A blocked receipt still goes to stdout, but the command exits with code 1 so automation can stop; an applied or successful dry-run receipt exits with code 0.
 
 Vietnamese quickstart: [ba KPI bàn giao ca bán hàng](examples/vn-shift-kpis/guide.md)
 shows numeric VND inputs, a dry run, and a new XLSX preserving Vietnamese labels.
