@@ -1,4 +1,4 @@
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -42,6 +42,46 @@ describe("xlsx adapter", () => {
     const result = await executeXlsx(compiled.plan, { outputPath, dryRun: true, now: fixedNow });
     expect(result.receipt.status).toBe("dry-run");
     await expect(stat(outputPath)).rejects.toThrow();
+  });
+
+  it.each([false, true])("predicts XLSX apply without modifying the workbook (existing input: %s)", async (existing) => {
+    const outputPath = await tempFile("projected.xlsx");
+    const inputPath = existing ? await tempFile("source.xlsx") : undefined;
+    let sourceBytes: Buffer | undefined;
+    if (inputPath) {
+      const source = await executeXlsx(basePlan(), { outputPath: inputPath, dryRun: false, now: fixedNow });
+      expect(source.receipt.status).toBe("applied");
+      sourceBytes = await readFile(inputPath);
+    }
+    const opts = {
+      outputPath,
+      ...(inputPath ? { inputPath, allowedSheets: ["Data"] } : {}),
+      now: fixedNow,
+    };
+    const plan: SheetPlan = {
+      ...basePlan(),
+      planId: "change-existing-score",
+      operations: [
+        { id: "ensure", kind: "ensure-sheet", sheet: "Data" },
+        { id: "change", kind: "write-range", sheet: "Data", range: "B2", values: [[9]] },
+      ],
+    };
+
+    const preview = await executeXlsx(plan, { ...opts, dryRun: true });
+    expect(preview.receipt.status).toBe("dry-run");
+    expect(preview.receipt.beforeDigest).toBe(preview.receipt.afterDigest);
+    expect(preview.snapshot.sheets[0]?.cells.find((cell) => cell.address === "B2")?.value)
+      .toBe(existing ? 5 : undefined);
+    await expect(stat(outputPath)).rejects.toMatchObject({ code: "ENOENT" });
+
+    const applied = await executeXlsx(plan, { ...opts, dryRun: false });
+    expect(applied.receipt.status).toBe("applied");
+    expect(applied.receipt.beforeDigest).toBe(preview.receipt.beforeDigest);
+    expect(applied.snapshot.sheets[0]?.cells.find((cell) => cell.address === "B2")?.value).toBe(9);
+    if (inputPath) expect(await readFile(inputPath)).toEqual(sourceBytes);
+
+    expect(preview.receipt.projectedAfterDigest).not.toBe(preview.receipt.beforeDigest);
+    expect(preview.receipt.projectedAfterDigest).toBe(applied.receipt.afterDigest);
   });
 
   it("writes a new workbook and keeps formula-like literals as values", async () => {
