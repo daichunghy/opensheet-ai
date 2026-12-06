@@ -50,9 +50,10 @@ The expected checkpoints are:
 - the in-memory path returns a `dry-run` receipt;
 - the `.xlsx` adapter creates a new file whose literal cells match the plan.
 
-The adapter is greenfield-only. It does not connect to Google Sheets or Excel
-Desktop, recalculate formulas, parse natural language, or estimate research
-models.
+This walkthrough creates a new workbook. To work with a supported existing
+local `.xlsx`, see the [XLSX input notes](XLSX_INPUT_DIAGNOSTICS.md).
+The adapter does not connect to Google Sheets or Excel Desktop, recalculate
+formulas, parse natural language, or estimate research models.
 
 ## What to report
 
