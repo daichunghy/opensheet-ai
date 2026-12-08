@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
@@ -30,9 +33,6 @@ describe("CLI", () => {
     const plan = JSON.parse(compiled.output()) as { schemaVersion: string; target: { workbook: string } };
     expect(plan.schemaVersion).toBe("opensheet.plan.v1");
 
-    const { writeFile, mkdtemp } = await import("node:fs/promises");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
     const directory = await mkdtemp(join(tmpdir(), "opensheet-cli-"));
     const planPath = join(directory, "plan.json");
     await writeFile(planPath, compiled.output());
@@ -49,6 +49,48 @@ describe("CLI", () => {
     expect(preview.output()).not.toContain("I trust this service.");
   });
 
+  it.each([
+    { workbookId: "ca-sang", options: [], status: "blocked", exitCode: 1 },
+    { workbookId: "ca-sang", options: ["--apply", "--print-workbook"], status: "blocked", exitCode: 1 },
+    { workbookId: "vn-retail-shift-demo", options: ["--apply", "--print-workbook"], status: "applied", exitCode: 0 },
+  ])("reports $status for apply-memory on workbook $workbookId with $options", async ({
+    workbookId, options, status, exitCode,
+  }) => {
+    const directory = await mkdtemp(join(tmpdir(), "opensheet-cli-memory-"));
+    try {
+      const planPath = join(directory, "plan.json");
+      const workbookPath = join(directory, "workbook.json");
+      const workbook = { id: workbookId, sheets: {} };
+      const source = JSON.stringify(workbook);
+      const compiled = capture();
+      expect(await runCli(["compile", "examples/vn-shift-kpis/intent.json"], compiled)).toBe(0);
+      await writeFile(planPath, compiled.output());
+      await writeFile(workbookPath, source);
+
+      const result = capture();
+      const code = await runCli(["apply-memory", planPath, workbookPath, ...options], result);
+      const output = JSON.parse(result.output());
+      const receipt = options.includes("--print-workbook") ? output.receipt : output;
+      expect(receipt.status).toBe(status);
+      expect(await readFile(workbookPath, "utf8")).toBe(source);
+      if (status === "blocked") {
+        expect(receipt.findings).toEqual([
+          expect.objectContaining({ code: "workbook_identity_mismatch" }),
+        ]);
+        expect(receipt.afterDigest).toBe(receipt.beforeDigest);
+        if (options.includes("--print-workbook")) expect(output.workbook).toEqual(workbook);
+      } else {
+        expect(output.workbook.sheets["KPI ca bán hàng"].cells.B2).toEqual({
+          kind: "value",
+          value: "Doanh thu trong ngày",
+        });
+      }
+      expect(code).toBe(exitCode);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("compiles the gap-map example", async () => {
     const compiled = capture();
     expect(await runCli(["compile", "examples/gap-map.json"], compiled)).toBe(0);
@@ -58,9 +100,6 @@ describe("CLI", () => {
   it("rejects malformed workbook JSON instead of executing", async () => {
     const compiled = capture();
     await runCli(["compile", "examples/scale-bank.json"], compiled);
-    const { writeFile, mkdtemp } = await import("node:fs/promises");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
     const directory = await mkdtemp(join(tmpdir(), "opensheet-cli-"));
     const planPath = join(directory, "plan.json");
     const workbookPath = join(directory, "workbook.json");
