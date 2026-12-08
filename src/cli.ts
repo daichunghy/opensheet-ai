@@ -53,16 +53,17 @@ function compileIntent(input: unknown): CompiledPlan {
   }
 }
 
-function optionValue(args: readonly string[], option: string, usage: string): string | undefined {
-  const index = args.indexOf(option);
-  if (index < 0) {
-    return undefined;
-  }
+function requireOptionValue(args: readonly string[], index: number, usage: string): string {
   const value = args[index + 1];
   if (!value || value.startsWith("--")) {
-    throw new Error(`${option} requires ${usage}.`);
+    throw new Error(`${args[index]} requires ${usage}.`);
   }
   return value;
+}
+
+function optionValue(args: readonly string[], option: string, usage: string): string | undefined {
+  const index = args.indexOf(option);
+  return index < 0 ? undefined : requireOptionValue(args, index, usage);
 }
 
 type PreviewFormat = "json" | "text";
@@ -210,20 +211,14 @@ export async function runCli(
 
   if (command === "apply-xlsx") {
     const compiled = compilePlan(await readJson(inputPath));
-    const outIndex = rest.indexOf("--out");
-    const outputPath = outIndex >= 0 ? rest[outIndex + 1] : undefined;
+    const outputPath = optionValue(rest, "--out", "<file.xlsx>");
     if (!outputPath) {
       throw new Error("apply-xlsx requires --out <file.xlsx>.");
     }
-    const inIndex = rest.indexOf("--in");
-    const inputWorkbook = inIndex >= 0 ? rest[inIndex + 1] : undefined;
-    const allowedSheets: string[] = [];
-    rest.forEach((argument, index) => {
-      const name = rest[index + 1];
-      if (argument === "--allow-sheet" && name && !name.startsWith("--")) {
-        allowedSheets.push(name);
-      }
-    });
+    const inputWorkbook = optionValue(rest, "--in", "<file.xlsx>");
+    const allowedSheets = rest.flatMap((argument, index) =>
+      argument === "--allow-sheet" ? [requireOptionValue(rest, index, "a worksheet name")] : [],
+    );
     const result = await executeXlsx(compiled.plan, {
       outputPath,
       dryRun: !rest.includes("--apply"),
