@@ -35,6 +35,12 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
 
+      # Temporary regeneration on this draft branch only; remove after committing lockfile.
+      - name: Regenerate candidate lockfile
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          git diff --no-ext-diff -- package-lock.json
+
       - name: Install dependencies
         run: npm ci
 
@@ -55,6 +61,12 @@ jobs:
         with:
           node-version: 22.x
           cache: npm
+
+      # Temporary regeneration on this draft branch only; remove after committing lockfile.
+      - name: Regenerate candidate lockfile
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          git diff --no-ext-diff -- package-lock.json
 
       - name: Install dependencies
         run: npm ci
