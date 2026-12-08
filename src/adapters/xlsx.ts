@@ -20,6 +20,7 @@ import type { CellFormat, ExecutionReceipt, PolicyFinding, SheetPlan, Validation
 import {
   createEmptyWorkbook,
   executeInMemory,
+  projectMemoryWorkbook,
   type MemoryCell,
   type MemoryExecutionOptions,
   type MemorySheet,
@@ -532,17 +533,23 @@ export async function executeXlsx(
     };
   }
 
-  const projectedSnapshot = explodeSnapshot(snapshotMemoryWorkbook(result.workbook));
+  const snapshot = explodeSnapshot(snapshotMemoryWorkbook(result.workbook));
   if (dryRun) {
+    const beforeDigest = digestSnapshot(snapshotMemoryWorkbook(input));
+    // The memory dry-run returns the unchanged workbook, but XLSX receipts must
+    // hash the projected workbook in the same expanded snapshot form as apply.
+    const projected = result.receipt.status === "dry-run"
+      ? explodeSnapshot(snapshotMemoryWorkbook(projectMemoryWorkbook(compiled.plan, input)))
+      : snapshot; // An idempotent replay has no additional changes.
     return {
       workbook: result.workbook,
-      snapshot: projectedSnapshot,
+      snapshot,
       receipt: {
         ...result.receipt,
         executor: "opensheet-ai/xlsx",
-        beforeDigest: digestSnapshot(snapshotMemoryWorkbook(input)),
-        afterDigest: digestSnapshot(snapshotMemoryWorkbook(input)),
-        projectedAfterDigest: digestSnapshot(projectedSnapshot),
+        beforeDigest,
+        afterDigest: beforeDigest,
+        projectedAfterDigest: digestSnapshot(projected),
       },
     };
   }
@@ -552,7 +559,7 @@ export async function executeXlsx(
     await excel.xlsx.writeFile(options.outputPath);
     const readBack = await excelToSnapshot(options.outputPath, plan.target.workbook);
     const actualAfterDigest = digestSnapshot(readBack);
-    const projectedAfterDigest = digestSnapshot(projectedSnapshot);
+    const projectedAfterDigest = digestSnapshot(snapshot);
     if (actualAfterDigest !== projectedAfterDigest) {
       await unlink(options.outputPath).catch(() => undefined);
       return {
