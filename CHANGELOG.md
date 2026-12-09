@@ -4,6 +4,15 @@ All notable changes are documented here, newest first. Entries mirror the tagged
 
 ## [Unreleased]
 
+- Prepared a Vietnamese shift-KPI walkthrough for the installed package,
+  including a numeric VND fixture, readable preview, XLSX export, and a
+  packaged expected-cell matrix. No npm version or dist-tag is changed.
+- Extended the clean-room tarball check to exercise the installed CLI,
+  compare all KPI values and statuses after XLSX read-back, verify dry-run
+  digests and reject an existing destination without modifying its bytes.
+- Added a release-gate regression for the packaged expected-cell fixture.
+  Runtime verification is required before publication.
+
 - Added inventory/revenue and service-quality scale-bank examples with
   deterministic previews, memory dry-runs, and new XLSX output examples.
 - Added a direct `preview <intent.json>` CLI path that returns the compiled

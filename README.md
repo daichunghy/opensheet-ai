@@ -82,8 +82,11 @@ node dist/cli.js apply-memory /tmp/opensheet-plan.json
 
 `apply-memory` prints the receipt. Add `--apply` to execute a cloned workbook instead of dry-run, and `--print-workbook` to include the workbook object. A blocked receipt still goes to stdout, but the command exits with code 1 so automation can stop; an applied or successful dry-run receipt exits with code 0.
 
-Vietnamese quickstart: [ba KPI bàn giao ca bán hàng](examples/vn-shift-kpis/guide.md)
-shows numeric VND inputs, a dry run, and a new XLSX preserving Vietnamese labels.
+Vietnamese quickstart (next alpha candidate): [ba KPI bàn giao ca bán hàng](examples/vn-shift-kpis/guide.md)
+shows how to run the installed tarball CLI, preview numeric VND inputs, and
+export a new XLSX without replacing an existing output. The example is not
+verified in the published alpha.5 archive; follow the candidate tarball
+instructions in its guide.
 
 ## Library example
 
