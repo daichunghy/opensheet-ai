@@ -6,12 +6,15 @@ All notable changes are documented here, newest first. Entries mirror the tagged
 
 - Prepared a Vietnamese shift-KPI walkthrough for the installed package,
   including a numeric VND fixture, readable preview, XLSX export, and a
-  packaged expected-cell matrix. No npm version or dist-tag is changed.
+  packaged expected-cell matrix. The candidate version is 0.1.0-alpha.6;
+  no registry version or dist-tag has been changed.
 - Extended the clean-room tarball check to exercise the installed CLI,
   compare all KPI values and statuses after XLSX read-back, verify dry-run
   digests and reject an existing destination without modifying its bytes.
 - Added a release-gate regression for the packaged expected-cell fixture.
   Runtime verification is required before publication.
+- Added a read-only published-alpha install probe and optional CI evidence
+  export of the exact tested tarball, receipts and synthetic KPI workbook.
 
 - Added inventory/revenue and service-quality scale-bank examples with
   deterministic previews, memory dry-runs, and new XLSX output examples.

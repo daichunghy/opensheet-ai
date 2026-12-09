@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 
 import assert from "node:assert/strict";
-import { access, mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { access, copyFile, mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const requiredFiles = [
   "package.json",
   "LICENSE",
@@ -138,6 +140,8 @@ try {
   }
 
   const packageJson = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8"));
+  const sourcePackage = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+  assert.equal(packageJson.version, sourcePackage.version);
   const missing = [];
   for (const path of requiredFiles) {
     try {
@@ -279,6 +283,27 @@ try {
   `, join(packageRoot, "package.json"), join(vnExample, "expected.json"), vnOutput, vnCopy], { cwd: consumerRoot, encoding: "utf8" });
   if (readback.status !== 0) {
     throw new Error(`Vietnamese quickstart XLSX readback failed: ${readback.stderr || readback.stdout || readback.error?.message}`);
+  }
+  const tarballDigest = sha256(await readFile(tarballPath));
+  process.stdout.write(`clean-room tested tarball: ${tarballName} sha256=${tarballDigest}\n`);
+  // Retain only synthetic, validated outputs when a fresh evidence directory is explicitly requested.
+  if (process.env.OPENSHEET_CANDIDATE_DIR) {
+    const evidence = resolve(process.env.OPENSHEET_CANDIDATE_DIR);
+    await mkdir(evidence); // Do not overwrite a previous evidence bundle.
+    for (const path of [tarballPath, vnIntent, vnPlan, vnOutput, vnCopy, join(vnExample, "expected.json")]) {
+      await copyFile(path, join(evidence, basename(path)));
+    }
+    await writeFile(join(evidence, "preview.txt"), previewText);
+    await writeFile(join(evidence, "receipts.json"), JSON.stringify({ preview: vnPreview, applied: vnApplied, refused, copyPreview, copyApplied }, null, 2) + "\n");
+    await writeFile(join(evidence, "verification.json"), JSON.stringify({
+      version: packageJson.version,
+      node: process.version,
+      commit: process.env.GITHUB_SHA ?? null,
+      tarball: tarballName,
+      tarballSha256: tarballDigest,
+      workbookSha256: sha256(originalWorkbook),
+      checks: ["installed-cli", "preview-no-write", "readback-A1:G4", "overwrite-refused", "source-bytes-unchanged", "distinct-output"],
+    }, null, 2) + "\n");
   }
   process.stdout.write("clean-room Vietnamese KPI quickstart: pass\n");
 

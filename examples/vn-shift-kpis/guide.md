@@ -13,7 +13,7 @@ bằng `npm pack` từ nhánh ứng viên (thay đường dẫn bằng file th�
 mkdir kpi-quickstart
 cd kpi-quickstart
 npm init -y
-npm install --save-exact /absolute/path/to/opensheet-ai-0.1.0-alpha.5.tgz
+npm install --save-exact /absolute/path/to/opensheet-ai-0.1.0-alpha.6.tgz
 ```
 
 Không dùng lại gói npm cũ nếu nó chưa chứa thư mục
