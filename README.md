@@ -84,9 +84,9 @@ node dist/cli.js apply-memory /tmp/opensheet-plan.json
 
 Vietnamese quickstart (next alpha candidate): [ba KPI bàn giao ca bán hàng](examples/vn-shift-kpis/guide.md)
 shows how to run the installed tarball CLI, preview numeric VND inputs, and
-export a new XLSX without replacing an existing output. The example is not
-verified in the published alpha.5 archive; follow the candidate tarball
-instructions in its guide.
+export a new XLSX without replacing an existing output. The published
+`0.1.0-alpha.5` archive does not include this example. Follow the candidate
+tarball guide, or [try the published inventory example](https://github.com/daichunghy/opensheet-ai/blob/main/docs/first-use.md#start-with-the-published-package).
 
 ## Library example
 

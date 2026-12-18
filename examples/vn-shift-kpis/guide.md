@@ -5,9 +5,22 @@ Chạy bằng Node.js 20 hoặc 22 trong một thư mục trống.
 
 ## Chạy từ gói cài đặt
 
-Ví dụ này thuộc bản alpha đang chuẩn bị, chưa được xác nhận có trong npm
-`0.1.0-alpha.5`. Để thử bản sửa trước khi phát hành, cài tarball được tạo
-bằng `npm pack` từ nhánh ứng viên (thay đường dẫn bằng file thật):
+Gói npm `0.1.0-alpha.5` không chứa thư mục `examples/vn-shift-kpis`.
+Nếu chỉ muốn thử bản đã phát hành, dùng
+[ví dụ tồn kho và doanh thu](https://github.com/daichunghy/opensheet-ai/blob/main/docs/first-use.md#start-with-the-published-package)
+thay vì chạy các lệnh bên dưới.
+
+Để thử KPI tiếng Việt trước khi phát hành, chạy từ bản checkout của nhánh
+ứng viên:
+
+```sh
+npm ci
+npm pack
+```
+
+`npm pack` tạo file `opensheet-ai-0.1.0-alpha.6.tgz` trong thư mục repo;
+lệnh này không đăng gói lên npm. Dùng đường dẫn tuyệt đối đến file vừa tạo
+để cài vào một thư mục thử riêng:
 
 ```sh
 mkdir kpi-quickstart
@@ -16,9 +29,8 @@ npm init -y
 npm install --save-exact /absolute/path/to/opensheet-ai-0.1.0-alpha.6.tgz
 ```
 
-Không dùng lại gói npm cũ nếu nó chưa chứa thư mục
-`examples/vn-shift-kpis`. Khi bản mới đã được phát hành và kiểm tra,
-có thể thay đường dẫn tarball bằng phiên bản npm tương ứng.
+Chỉ thay đường dẫn tarball bằng phiên bản npm mới sau khi phiên bản đó
+đã phát hành và gói npm có ví dụ này.
 
 ```sh
 cp node_modules/opensheet-ai/examples/vn-shift-kpis/intent.json kpi-intent.json
