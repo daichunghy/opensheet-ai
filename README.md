@@ -4,11 +4,9 @@ OpenSheet-AI turns a typed spreadsheet change into a validated plan, a dry-run r
 
 The project is deliberately not another spreadsheet chatbot or a direct-write MCP server. Model providers, MCP servers, Excel, Google Sheets, ERP connectors, and quantitative engines belong at the edges. The core remains deterministic and testable without credentials, network access, or an LLM.
 
-**Live status (2026-09-06):** public alpha (`0.1.0-alpha.5` on GitHub and npm, 1 star, 0 forks). No external consumer repository or pilot is verified yet. The npm `alpha` and `latest` dist-tags both resolve `0.1.0-alpha.5`, and the published tarball ships the packaged examples. The release is deliberately narrow: deterministic planning, policy evaluation, receipts, in-memory execution, and a greenfield `.xlsx` adapter. It does not claim Google Sheets, Excel desktop, formula recalculation, SEM, ERP, payment, or production adoption.
+**Status:** Public alpha. [npm](https://www.npmjs.com/package/opensheet-ai) lists `0.1.0-alpha.5` as of 2026-12-19; check the registry for current versions. No external consumer repository or pilot was verified as of 2026-09-06.
 
-> If a dry-run receipt caught a wrong range before it reached a workbook,
-> [star it](https://github.com/daichunghy/opensheet-ai/stargazers). That is the
-> only growth signal this repo tracks.
+**Scope:** Deterministic planning, policy evaluation, receipts, in-memory execution, and a greenfield `.xlsx` adapter. The project does not claim Google Sheets or Excel desktop integration, formula recalculation, SEM, ERP, payment, or production adoption.
 
 ## Install from npm
 
@@ -46,7 +44,7 @@ and [session protocol](docs/sessions/PROTOCOL.md).
 
 The shortest route to a concrete artifact is the [first-use walkthrough](docs/first-use.md).
 
-## Current vertical slice
+## What is included
 
 - versioned `opensheet.plan.v1` operation contract;
 - typed separation between values and formulas;
@@ -55,13 +53,16 @@ The shortest route to a concrete artifact is the [first-use walkthrough](docs/fi
 - adapter capability preflight, workbook snapshots, preconditions, and opt-in idempotent replay;
 - deterministic canonical JSON and SHA-256 plan and receipt verification;
 - immutable in-memory adapter with dry-run and execution receipts;
-- first modules: research scale bank and coverage gap map;
 - CLI for compile, validate, in-memory preview/apply, greenfield `.xlsx` apply, and receipt verification;
 - research modules (scale bank, gap map) plus a KPI threshold table.
 
-F1 hardens the contract. F2 adds a **greenfield `.xlsx` writer** (`opensheet-ai/xlsx`, ExcelJS). It writes a new file, fails closed on unsupported input features, reports missing or unreadable input as `xlsx_input_read_failed` ([diagnostic reference](docs/XLSX_INPUT_DIAGNOSTICS.md)), and does not claim Google Sheets, Excel desktop, or formula recalculation. The package targets Node.js 20 and 22 (`engines.node` is `>=20 <23`). Execution helpers live on `opensheet-ai/memory` and `opensheet-ai/xlsx`, not the root export.
+The **greenfield `.xlsx` writer** (`opensheet-ai/xlsx`, ExcelJS) writes a new file. Missing or unreadable inputs are reported as `xlsx_input_read_failed`; see the [input diagnostics](docs/XLSX_INPUT_DIAGNOSTICS.md) for details. Review the output before relying on it. The project does not claim Google Sheets, Excel desktop, or formula recalculation.
 
-## Quick start
+The package targets Node.js 20 and 22 (`engines.node` is `>=20 <23`). Execution helpers live on `opensheet-ai/memory` and `opensheet-ai/xlsx`, not the root export.
+
+## Quick start from source
+
+Run these commands from a checkout of the repository:
 
 ```bash
 npm install
