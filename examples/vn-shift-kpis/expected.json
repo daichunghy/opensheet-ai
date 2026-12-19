@@ -1,0 +1,42 @@
+{
+  "sheet": "KPI ca bán hàng",
+  "range": "A1:G4",
+  "rows": [
+    [
+      "KPI Code",
+      "KPI",
+      "Actual",
+      "Target",
+      "Gap",
+      "Status",
+      "Unit"
+    ],
+    [
+      "DAILY_REVENUE",
+      "Doanh thu trong ngày",
+      48200000,
+      50000000,
+      -1800000,
+      "watch",
+      "đ/ngày"
+    ],
+    [
+      "PACKED_ORDERS",
+      "Đơn đã đóng gói",
+      42,
+      40,
+      2,
+      "met",
+      "đơn"
+    ],
+    [
+      "ON_TIME_SHARE",
+      "Tỷ lệ giao đúng hẹn",
+      0.89,
+      0.95,
+      -0.06,
+      "below",
+      "tỷ lệ (0–1)"
+    ]
+  ]
+}

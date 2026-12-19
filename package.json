@@ -1,6 +1,6 @@
 {
   "name": "opensheet-ai",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "description": "Turns typed spreadsheet changes into validated plans, dry-run receipts, and new XLSX files.",
   "license": "Apache-2.0",
   "private": false,
@@ -59,6 +59,7 @@
     "check:secrets": "node scripts/check-secrets.mjs",
     "check:smoke": "node scripts/cli-smoke.mjs",
     "check:clean-room": "node scripts/clean-room.mjs",
+    "check:published-alpha": "node scripts/check-published-alpha.mjs",
     "check:conformance": "node scripts/conformance.mjs",
     "check:quickstart": "node scripts/quickstart-sessions.mjs",
     "pack:session": "node scripts/pack-session.mjs",
