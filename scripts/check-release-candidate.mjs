@@ -19,6 +19,7 @@ export const REQUIRED_REPOSITORY_FILES = [
   "examples/service-quality/sample.xlsx",
   "examples/vn-shift-kpis/guide.md",
   "examples/vn-shift-kpis/intent.json",
+  "examples/vn-shift-kpis/expected.json",
 ];
 
 export const REQUIRED_PACK_FILES = [
@@ -50,6 +51,7 @@ export const REQUIRED_PACK_FILES = [
   "examples/service-quality/sample.xlsx",
   "examples/vn-shift-kpis/guide.md",
   "examples/vn-shift-kpis/intent.json",
+  "examples/vn-shift-kpis/expected.json",
 ];
 
 const FORBIDDEN_PACK_ROOTS = ["src", "test", "fixtures", "scripts"];

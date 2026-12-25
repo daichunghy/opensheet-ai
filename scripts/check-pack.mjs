@@ -53,6 +53,7 @@ const required = [
   "examples/service-quality/sample.xlsx",
   "examples/vn-shift-kpis/guide.md",
   "examples/vn-shift-kpis/intent.json",
+  "examples/vn-shift-kpis/expected.json",
 ];
 const missing = required.filter((path) => !paths.includes(path));
 if (missing.length > 0) {

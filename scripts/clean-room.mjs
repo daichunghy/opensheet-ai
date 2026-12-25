@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 
-import { access, mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { access, copyFile, mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const requiredFiles = [
   "package.json",
   "LICENSE",
@@ -29,6 +32,7 @@ const requiredFiles = [
   "examples/gap-map.json",
   "examples/vn-shift-kpis/guide.md",
   "examples/vn-shift-kpis/intent.json",
+  "examples/vn-shift-kpis/expected.json",
 ];
 
 const importProbe = `
@@ -136,6 +140,8 @@ try {
   }
 
   const packageJson = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8"));
+  const sourcePackage = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+  assert.equal(packageJson.version, sourcePackage.version);
   const missing = [];
   for (const path of requiredFiles) {
     try {
@@ -196,48 +202,108 @@ try {
     );
   }
 
-  const vnPlan = join(consumerRoot, "vn-plan.json");
+  // Exercise the same npm-installed executable and inputs as the packaged guide.
+  const vnExample = join(packageRoot, "examples/vn-shift-kpis");
+  const vnIntent = join(consumerRoot, "kpi-intent.json");
+  const originalIntent = await readFile(join(vnExample, "intent.json"));
+  await writeFile(vnIntent, originalIntent);
+  const vnPlan = join(consumerRoot, "kpi-plan.json");
   const vnOutput = join(consumerRoot, "kpi-ca-ban-hang.xlsx");
-  const installedCli = (...args) => {
-    const result = spawnSync(process.execPath, [join(packageRoot, "dist/cli.js"), ...args], {
+  const installedCli = (args, expectedExit = 0) => {
+    const result = spawnSync("npm", ["exec", "--offline", "--yes=false", "--", "opensheet-ai", ...args], {
       cwd: consumerRoot,
       encoding: "utf8",
     });
-    if (result.status !== 0) {
-      throw new Error(`Vietnamese quickstart CLI ${args[0]} failed: ${result.stderr || result.stdout || result.error?.message}`);
+    if (result.error || result.status !== expectedExit) {
+      throw new Error(`Vietnamese quickstart CLI ${args[0]} exited ${result.status}, expected ${expectedExit}: ${result.stderr || result.stdout || result.error?.message}`);
     }
     return result.stdout;
   };
-  await writeFile(vnPlan, installedCli("compile", join(packageRoot, "examples/vn-shift-kpis/intent.json")));
-  installedCli("validate", vnPlan);
+
+  const previewText = installedCli(["preview", vnIntent, "--format", "text"]);
+  assert.match(previewText, /Receipt status: dry-run/);
+  assert.match(previewText, /Workbook state: unchanged/);
+  assert.match(previewText, /KPI ca bán hàng/);
+  await assert.rejects(stat(vnOutput), { code: "ENOENT" });
+
+  await writeFile(vnPlan, installedCli(["compile", vnIntent]));
+  installedCli(["validate", vnPlan]);
   const vnApply = ["apply-xlsx", vnPlan, "--out", vnOutput];
-  if (JSON.parse(installedCli(...vnApply)).status !== "dry-run") {
-    throw new Error("Vietnamese quickstart did not return a dry-run receipt");
-  }
-  try {
-    await stat(vnOutput);
-    throw new Error("Vietnamese quickstart dry run created a workbook");
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-  if (JSON.parse(installedCli(...vnApply, "--apply")).status !== "applied") {
-    throw new Error("Vietnamese quickstart did not return an applied receipt");
-  }
+  const vnPreview = JSON.parse(installedCli(vnApply));
+  assert.equal(vnPreview.status, "dry-run");
+  assert.equal(vnPreview.beforeDigest, vnPreview.afterDigest);
+  await assert.rejects(stat(vnOutput), { code: "ENOENT" });
+
+  const vnApplied = JSON.parse(installedCli([...vnApply, "--apply"]));
+  assert.equal(vnApplied.status, "applied");
+  assert.equal(vnApplied.afterDigest, vnPreview.projectedAfterDigest);
+
+  // A second apply must not replace the original file, even when passed as input.
+  const originalWorkbook = await readFile(vnOutput);
+  const existingArgs = ["apply-xlsx", vnPlan, "--in", vnOutput, "--allow-sheet", "KPI ca bán hàng"];
+  const refused = JSON.parse(installedCli([...existingArgs, "--out", vnOutput, "--apply"], 1));
+  assert.equal(refused.status, "blocked");
+  assert.ok(refused.findings.some((finding) => finding.code === "overwrite_refused"));
+  assert.deepEqual(await readFile(vnOutput), originalWorkbook);
+
+  // Exporting to a distinct destination must preserve the original XLSX bytes.
+  const vnCopy = join(consumerRoot, "kpi-ca-ban-hang-copy.xlsx");
+  const copyArgs = [...existingArgs, "--out", vnCopy];
+  const copyPreview = JSON.parse(installedCli(copyArgs));
+  assert.equal(copyPreview.status, "dry-run");
+  assert.equal(copyPreview.beforeDigest, copyPreview.afterDigest);
+  await assert.rejects(stat(vnCopy), { code: "ENOENT" });
+  assert.deepEqual(await readFile(vnOutput), originalWorkbook);
+  const copyApplied = JSON.parse(installedCli([...copyArgs, "--apply"]));
+  assert.equal(copyApplied.status, "applied");
+  assert.equal(copyApplied.afterDigest, copyPreview.projectedAfterDigest);
+  assert.deepEqual(await readFile(vnOutput), originalWorkbook);
+  assert.deepEqual(await readFile(vnIntent), originalIntent);
+  assert.deepEqual(await readFile(join(vnExample, "intent.json")), originalIntent);
 
   const readback = spawnSync(process.execPath, ["--input-type=module", "-e", `
     import assert from "node:assert/strict";
+    import { readFile } from "node:fs/promises";
     import { createRequire } from "node:module";
-    const ExcelJS = createRequire(process.argv[2])("exceljs");
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.readFile(process.argv[1]);
-    const sheet = workbook.getWorksheet("KPI ca bán hàng");
-    assert.ok(sheet, "Vietnamese worksheet name not preserved");
-    assert.equal(sheet.getCell("B2").value, "Doanh thu trong ngày");
-    assert.equal(sheet.getCell("C2").value, 48200000);
-    assert.equal(sheet.getCell("G2").value, "đ/ngày");
-  `, vnOutput, join(packageRoot, "package.json")], { cwd: consumerRoot, encoding: "utf8" });
+    const ExcelJS = createRequire(process.argv[1])("exceljs");
+    const expected = JSON.parse(await readFile(process.argv[2], "utf8"));
+    assert.equal(expected.sheet, "KPI ca bán hàng");
+    assert.equal(expected.range, "A1:G4");
+    for (const path of process.argv.slice(3)) {
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.readFile(path);
+      const sheet = workbook.getWorksheet(expected.sheet);
+      assert.ok(sheet, "Vietnamese worksheet name not preserved");
+      assert.deepEqual(
+        Array.from({ length: 4 }, (_, row) =>
+          Array.from({ length: 7 }, (_, column) => sheet.getCell(row + 1, column + 1).value)),
+        expected.rows,
+      );
+    }
+  `, join(packageRoot, "package.json"), join(vnExample, "expected.json"), vnOutput, vnCopy], { cwd: consumerRoot, encoding: "utf8" });
   if (readback.status !== 0) {
     throw new Error(`Vietnamese quickstart XLSX readback failed: ${readback.stderr || readback.stdout || readback.error?.message}`);
+  }
+  const tarballDigest = sha256(await readFile(tarballPath));
+  process.stdout.write(`clean-room tested tarball: ${tarballName} sha256=${tarballDigest}\n`);
+  // Retain only synthetic, validated outputs when a fresh evidence directory is explicitly requested.
+  if (process.env.OPENSHEET_CANDIDATE_DIR) {
+    const evidence = resolve(process.env.OPENSHEET_CANDIDATE_DIR);
+    await mkdir(evidence); // Do not overwrite a previous evidence bundle.
+    for (const path of [tarballPath, vnIntent, vnPlan, vnOutput, vnCopy, join(vnExample, "expected.json")]) {
+      await copyFile(path, join(evidence, basename(path)));
+    }
+    await writeFile(join(evidence, "preview.txt"), previewText);
+    await writeFile(join(evidence, "receipts.json"), JSON.stringify({ preview: vnPreview, applied: vnApplied, refused, copyPreview, copyApplied }, null, 2) + "\n");
+    await writeFile(join(evidence, "verification.json"), JSON.stringify({
+      version: packageJson.version,
+      node: process.version,
+      commit: process.env.GITHUB_SHA ?? null,
+      tarball: tarballName,
+      tarballSha256: tarballDigest,
+      workbookSha256: sha256(originalWorkbook),
+      checks: ["installed-cli", "preview-no-write", "readback-A1:G4", "overwrite-refused", "source-bytes-unchanged", "distinct-output"],
+    }, null, 2) + "\n");
   }
   process.stdout.write("clean-room Vietnamese KPI quickstart: pass\n");
 
