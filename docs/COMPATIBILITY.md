@@ -1,8 +1,12 @@
 # OpenSheet-AI compatibility
 
-**Status:** local foundation prototype
-**Package version:** `0.0.0-dev`
-**Public semver:** not started. There is no compatibility guarantee for external consumers until a public prerelease is explicitly authorized.
+**Status:** public alpha prerelease (not stable)
+**Package version:** `0.1.0-alpha.5`
+**Public semver:** unstable alpha. Breaking changes may still occur between alpha releases; do not treat exports as production-stable.
+
+## Consumer dependency audit note (#47)
+
+The repository root resolves transitive advisories via npm `overrides`, so root `npm audit` reports 0 vulnerabilities. However, npm `overrides` do **not** propagate to downstream consumers: a fresh install of `opensheet-ai` pulling `exceljs@4.4.0` reports transitive advisories (tracking issue `#47`). Do not blindly downgrade to `exceljs@1.7.0`. Evaluate upstream-clean Node 20+ replacements or explicit consumer-side overrides before publishing a stable release.
 
 ## Plan v1
 
