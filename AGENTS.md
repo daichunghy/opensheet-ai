@@ -24,9 +24,11 @@ Read `docs/PRODUCT_SPEC.md`, `docs/ARCHITECTURE.md`, and `docs/THREAT_MODEL.md` 
 - `test/`: determinism, negative, policy, module, adapter, schema-reconciliation, property, and conformance tests. Recorded fixtures live in `test/fixtures/conformance/`.
 - `docs/`: product, architecture, research, security, compatibility, budgets, and delivery decisions.
 
-## Required verification
+## Setup, build and tests
 
-Run `npm run verify` after meaningful changes. Add negative or regression coverage for every contract, policy, or execution-boundary change.
+Run `npm ci`, then `npm run build` and `npm run verify` after meaningful changes. Add negative or regression coverage for every contract, policy, or execution-boundary change.
+
+## Conventions
 
 The repository is a public alpha only after the owner-authorized repository and package publication have been verified. Keep external-adapter, adoption, and production claims fail-closed until their evidence exists.
 
