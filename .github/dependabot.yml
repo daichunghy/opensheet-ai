@@ -5,6 +5,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # fast-check 5.x requires global Iterator (unavailable in Node 20; see PR #51)
+      - dependency-name: fast-check
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
