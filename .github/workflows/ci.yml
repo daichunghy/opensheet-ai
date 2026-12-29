@@ -39,7 +39,22 @@ jobs:
         run: npm ci
 
       - name: Verify package
+        env:
+          OPENSHEET_CANDIDATE_DIR: ${{ matrix.node-version == '22.x' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'alpha/') && github.event.pull_request.head.repo.full_name == github.repository && format('{0}/opensheet-alpha-evidence', runner.temp) || '' }}
         run: npm run verify
+
+      - name: Check published alpha baseline
+        if: matrix.node-version == '22.x' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'alpha/') && github.event.pull_request.head.repo.full_name == github.repository
+        run: npm run check:published-alpha
+
+      - name: Retain verified alpha candidate
+        if: matrix.node-version == '22.x' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'alpha/') && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opensheet-alpha-candidate
+          path: ${{ runner.temp }}/opensheet-alpha-evidence/
+          retention-days: 3
+          if-no-files-found: error
 
   production-audit:
     name: Production dependency audit

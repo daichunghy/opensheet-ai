@@ -15,6 +15,10 @@ or a production rollout.
 4. Recheck the registry with
    `npm view opensheet-ai dist-tags versions --json`; GitHub tags and npm tags
    can be different release points.
+   Run `npm run check:published-alpha` to inspect the published alpha archive,
+   attempt the installed Vietnamese KPI quickstart, and reject a candidate
+   version already present on the registry. This is a network-dependent,
+   read-only check; it never publishes or changes a tag.
 5. Only after owner authorization may a package be published or a Git tag and
    release be created. Record the exact version, tarball file list, and gate
    output.

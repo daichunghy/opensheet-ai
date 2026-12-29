@@ -99,6 +99,7 @@ describe("offline release-candidate gate", () => {
   it.each([
     "examples/vn-shift-kpis/guide.md",
     "examples/vn-shift-kpis/intent.json",
+    "examples/vn-shift-kpis/expected.json",
   ])("rejects a package missing the Vietnamese quickstart file %s", (file) => {
     const report = checkReleaseCandidate({
       root,
