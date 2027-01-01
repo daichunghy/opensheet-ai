@@ -73,6 +73,32 @@ compiled the bundled inventory-revenue intent, wrote a new XLSX and read back
 the worksheet using Node 22.24.0. This smoke check is limited to that example;
 it is not a guarantee for all workbooks, dependency trees or future advisories.
 
+### Release candidate gate
+
+`npm run check:consumer-audit` builds and packs the local candidate, installs it
+in a new npm project without overrides or lifecycle scripts, checks the
+resolved dependency tree, then runs the
+production audit at the high-severity threshold. The same check is registered
+as `prepublishOnly`, so ordinary `npm publish` stops before publication if the
+consumer audit fails. This is separate from the repository audit and from
+`npm run verify`, which remain unchanged. Do not bypass npm lifecycle scripts
+when publishing. The command itself does not publish.
+
+### Dependency alternatives evaluated (2027-01-01)
+
+The following experiments used locally packed alpha.6 files or isolated npm
+lockfile-only installs. No dependency changes were adopted.
+
+| Candidate | Observed result | Decision |
+| --- | --- | --- |
+| Pack with explicit npm shrinkwrap | Still 3 high and 1 moderate findings; resolves old unzipper and uuid | Not a consumer fix |
+| Bundle ExcelJS with overridden dependencies | 0 audit findings, but npm ls rejects the out-of-range dependencies; archive grows from 88 kB to 6.4 MB | Reject |
+| exceljs-hardened 5.2.0 | 0 audit findings in isolated lockfile; requires Node 20.19+ or 22.12+; registry metadata had no provenance attestation | Not a drop-in replacement; review upstream and compatibility before adoption |
+| exceljs-community 5.4.0 | 4 moderate findings; requires Node 22.12+ | Does not preserve Node 20 support |
+
+These are dated audit and metadata checks, not independent security reviews
+or workbook compatibility proof for the alternate forks.
+
 Keep issue #47 open until a compatible dependency solution protects ordinary
 consumer installs without requiring root overrides. Verify a fresh consumer
 tarball audit before another release, in addition to the existing repository
