@@ -6,7 +6,77 @@
 
 ## Consumer dependency audit note (#47)
 
-The repository root resolves transitive advisories via npm `overrides`, so root `npm audit` reports 0 vulnerabilities. However, npm `overrides` do **not** propagate to downstream consumers: a fresh install of `opensheet-ai` pulling `exceljs@4.4.0` reports transitive advisories (tracking issue `#47`). Do not blindly downgrade to `exceljs@1.7.0`. Evaluate upstream-clean Node 20+ replacements or explicit consumer-side overrides before publishing a stable release.
+npm only applies overrides from the root consumer project; the library's
+repository overrides and lockfile do **not** propagate into an installed
+package. A green repository audit is therefore not a green consumer audit.
+[Issue #47](https://github.com/daichunghy/opensheet-ai/issues/47) remains open.
+
+### Reproduce in an isolated npm project
+
+On Node.js 20 or 22, create a new directory (not a production project). For
+the currently published alpha, use the exact version:
+
+```sh
+npm init -y
+npm install --save-exact --ignore-scripts opensheet-ai@0.1.0-alpha.5
+npm ls exceljs unzipper uuid --all
+npm audit --omit=dev --audit-level=high
+```
+
+A nonzero audit exit is a failed check, not a reason to lower the threshold.
+For a future release candidate, replace the version in the install command
+with the absolute path to a locally generated `.tgz` from `npm pack`; first
+run the repository's build and verification gates. Do not publish to test.
+
+### Temporary consumer mitigation
+
+Where the application's dependency policy permits it, merge these scoped
+overrides into the **consumer** project's existing root `package.json`:
+
+```json
+{
+  "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5",
+      "uuid": "^11.1.1"
+    }
+  }
+}
+```
+
+Then regenerate the consumer lockfile and verify the resolved versions:
+
+```sh
+npm install --ignore-scripts
+npm ls exceljs unzipper uuid --all
+npm audit --omit=dev --audit-level=high
+```
+
+This is a temporary mitigation, not a library-level fix. Review the lockfile
+diff and run the consumer's own integration tests before adoption; other
+dependencies or newer advisories can change the result. Do not blindly
+downgrade to `exceljs@1.7.0` or run `npm audit fix --force`.
+
+### Observed results (2027-01-01)
+
+Fresh isolated installs, npm audit with `--omit=dev --audit-level=high`:
+
+| Exact package / scope | Default consumer | With consumer overrides |
+| --- | --- | --- |
+| Published `0.1.0-alpha.5` | 3 high, 1 moderate; exit 1 | 0 reported; exit 0 |
+| Local tarball `0.1.0-alpha.6` at `5bab16f` (not published) | 3 high, 1 moderate; exit 1 | 0 reported; exit 0 |
+
+The high findings included the transitive unzipper advisory and its dependent
+packages; the table counts npm's findings, not independent vulnerabilities.
+Both overridden installs resolved `unzipper@0.12.5` and `uuid@11.1.1`; each
+compiled the bundled inventory-revenue intent, wrote a new XLSX and read back
+the worksheet using Node 22.24.0. This smoke check is limited to that example;
+it is not a guarantee for all workbooks, dependency trees or future advisories.
+
+Keep issue #47 open until a compatible dependency solution protects ordinary
+consumer installs without requiring root overrides. Verify a fresh consumer
+tarball audit before another release, in addition to the existing repository
+audit gate.
 
 ## Plan v1
 
