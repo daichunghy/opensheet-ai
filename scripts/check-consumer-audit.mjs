@@ -2,6 +2,7 @@
 
 // Release gate: audit an ordinary installation of the exact local package.
 // No publication, lifecycle scripts, or consumer overrides.
+import { parsePackRecord } from "./npm-json.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -24,9 +25,9 @@ export async function checkConsumerAudit({ root = repository, run = runNpm } = {
   };
   try {
     const source = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-    const packed = JSON.parse(checked(
+    const packed = parsePackRecord(checked(
       ["pack", "--ignore-scripts", "--json", "--pack-destination", directory], root,
-    ))[0];
+    ));
     if (packed?.name !== source.name || packed?.version !== source.version ||
         typeof packed?.filename !== "string" || basename(packed.filename) !== packed.filename ||
         !packed.filename.endsWith(".tgz")) {

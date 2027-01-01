@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 // Read-only baseline probe; never publish or run package lifecycle scripts.
+import { parsePackRecord, parseViewRecord } from "./npm-json.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -23,13 +24,14 @@ function checked(args) {
 }
 
 try {
-  const metadata = JSON.parse(checked(["view", "opensheet-ai", "dist-tags", "versions", "--json", registry]));
+  const metadata = parseViewRecord(checked(["view", "opensheet-ai", "dist-tags", "versions", "--json", registry]));
   const version = metadata["dist-tags"]?.alpha;
   assert.match(version ?? "", /^\d+\.\d+\.\d+-alpha(?:\.[0-9A-Za-z-]+)*$/);
   const published = Array.isArray(metadata.versions) ? metadata.versions : [metadata.versions];
   assert.ok(published.includes(version), "alpha tag does not resolve to a published version");
   assert.ok(!published.includes(candidate), `Candidate version ${candidate} is already published; choose an unused version`);
-  const packed = JSON.parse(checked(["pack", `opensheet-ai@${version}`, "--ignore-scripts", "--json", registry]))[0];
+  const packed = parsePackRecord(checked(["pack", `opensheet-ai@${version}`, "--ignore-scripts", "--json", registry]));
+  assert.equal(packed.name, "opensheet-ai");
   assert.equal(packed.version, version);
   assert.equal(basename(packed.filename), packed.filename);
   const files = packed.files.map((file) => file.path).sort();

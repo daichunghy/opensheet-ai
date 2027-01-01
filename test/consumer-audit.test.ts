@@ -7,7 +7,7 @@ import { checkConsumerAudit } from "../scripts/check-consumer-audit.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-function fixture(audit: { status: number | null; stdout: string; stderr?: string }, failInstall = false, invalidTree = false) {
+function fixture(audit: { status: number | null; stdout: string; stderr?: string }, failInstall = false, invalidTree = false, packPayload?: unknown) {
   const calls: string[][] = [];
   let directory = "";
   const run = (args: string[], cwd: string) => {
@@ -16,7 +16,7 @@ function fixture(audit: { status: number | null; stdout: string; stderr?: string
       directory = args[args.indexOf("--pack-destination") + 1]!;
       expect(cwd).toBe(root);
       expect(args).toContain("--ignore-scripts");
-      return { status: 0, stdout: JSON.stringify([{ name: pkg.name, version: pkg.version, filename: "candidate.tgz" }]) };
+      return { status: 0, stdout: JSON.stringify(packPayload ?? [{ name: pkg.name, version: pkg.version, filename: "candidate.tgz" }]) };
     }
     expect(cwd).toBe(directory);
     if (args[0] === "install") {
@@ -48,6 +48,21 @@ describe("fresh consumer audit gate", () => {
     const f = fixture({ status: 0, stdout: report(0) });
     expect(await checkConsumerAudit({ root, run: f.run })).toMatchObject({ scope: "fresh-consumer", version: pkg.version });
     expect(f.calls.map((x) => x[0])).toEqual(["pack", "install", "ls", "audit"]);
+    expect(existsSync(f.directory())).toBe(false);
+  });
+  it("accepts the npm 12 name-keyed manifest and audits the exact package", async () => {
+    const f = fixture({ status: 0, stdout: report(0) }, false, false, {
+      [pkg.name]: { name: pkg.name, version: pkg.version, filename: "candidate.tgz" },
+    });
+    expect(await checkConsumerAudit({ root, run: f.run })).toMatchObject({ version: pkg.version });
+    expect(f.calls.map((x) => x[0])).toEqual(["pack", "install", "ls", "audit"]);
+    expect(existsSync(f.directory())).toBe(false);
+  });
+  it("rejects extra pack records before installing anything", async () => {
+    const candidate = { name: pkg.name, version: pkg.version, filename: "candidate.tgz" };
+    const f = fixture({ status: 0, stdout: report(0) }, false, false, [candidate, candidate]);
+    await expect(checkConsumerAudit({ root, run: f.run })).rejects.toThrow(/npm pack JSON/);
+    expect(f.calls.map((x) => x[0])).toEqual(["pack"]);
     expect(existsSync(f.directory())).toBe(false);
   });
   it.each([

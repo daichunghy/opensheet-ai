@@ -82,7 +82,10 @@ production audit at the high-severity threshold. The same check is registered
 as `prepublishOnly`, so ordinary `npm publish` stops before publication if the
 consumer audit fails. This is separate from the repository audit and from
 `npm run verify`, which remain unchanged. Do not bypass npm lifecycle scripts
-when publishing. The command itself does not publish.
+when publishing. The command itself does not publish. Package inspection
+accepts the single-package JSON formats emitted by npm 11 and npm 12;
+an ambiguous or malformed package manifest fails closed. This does not
+change the audit threshold or resolve the dependency findings.
 
 ### Dependency alternatives evaluated (2027-01-01)
 

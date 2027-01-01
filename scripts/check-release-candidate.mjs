@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { parsePackRecord } from "./npm-json.mjs";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, relative, resolve } from "node:path";
@@ -122,31 +123,7 @@ function normalizePackPath(value) {
 }
 
 export function parsePackFilePaths(output) {
-  const source = String(output ?? "");
-  const candidates = [source.trim()];
-  for (let index = 0; index < source.length; index += 1) {
-    if (source[index] === "[" || source[index] === "{") {
-      candidates.push(source.slice(index).trim());
-    }
-  }
-
-  let payload;
-  for (const candidate of candidates) {
-    if (!candidate) continue;
-    try {
-      const parsed = JSON.parse(candidate);
-      const record = Array.isArray(parsed) ? parsed[0] : parsed;
-      if (Array.isArray(record?.files)) {
-        payload = parsed;
-        break;
-      }
-    } catch {
-      // npm may print a warning before its JSON payload; try the next offset.
-    }
-  }
-
-  const record = Array.isArray(payload) ? payload[0] : payload;
-  const files = record?.files;
+  const files = parsePackRecord(output).files;
   if (!Array.isArray(files)) {
     throw new Error("npm pack JSON did not contain a files array");
   }
