@@ -1,7 +1,8 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, readdir, rm, stat, symlink, lstat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Xlsx } from "exceljs";
 import { executeXlsx } from "../src/adapters/xlsx.js";
 import { compilePlan } from "../src/core/plan.js";
 import { explodeSnapshot } from "../src/core/snapshot.js";
@@ -14,6 +15,7 @@ const fixedNow = (): string => "2026-08-23T00:00:00.000Z";
 const directories: string[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
@@ -127,6 +129,175 @@ describe("xlsx adapter", () => {
     expect(first.receipt.status).toBe("applied");
     expect(result.receipt.status).toBe("blocked");
     expect(result.receipt.findings[0]?.code).toBe("overwrite_precondition_required");
+  });
+
+  function overwritePlan(): SheetPlan {
+    return {
+      ...basePlan(),
+      planId: "replace-existing-score",
+      operations: [{ id: "update", kind: "write-range", sheet: "Data", range: "B2", values: [[9]] }],
+    };
+  }
+
+  it("preserves the existing output if an explicitly permitted overwrite fails during write", async () => {
+    const outputPath = await tempFile("existing.xlsx");
+    await executeXlsx(basePlan(), { outputPath, dryRun: false, now: fixedNow });
+    const original = await readFile(outputPath);
+    const ExcelJS = (await import("exceljs")).default;
+    const proto = Object.getPrototypeOf(new ExcelJS.Workbook().xlsx) as Xlsx;
+    vi.spyOn(proto, "writeFile").mockImplementationOnce(async (path) => {
+      await writeFile(path, "partial archive");
+      throw new Error("synthetic write failure");
+    });
+
+    const result = await executeXlsx(overwritePlan(), {
+      inputPath: outputPath, outputPath, allowedSheets: ["Data"],
+      overwrite: true, dryRun: false, now: fixedNow,
+      preconditions: { sheetsMustExist: ["Data"] },
+    });
+
+    expect(result.receipt.status).toBe("blocked");
+    expect(result.receipt.findings[0]?.code).toBe("xlsx_write_failed");
+    expect(await readFile(outputPath)).toEqual(original);
+    expect(await readdir(dirname(outputPath))).toEqual(["existing.xlsx"]);
+  });
+
+  it("preserves the existing output when a staged XLSX round-trip does not match", async () => {
+    const outputPath = await tempFile("existing.xlsx");
+    await executeXlsx(basePlan(), { outputPath, dryRun: false, now: fixedNow });
+    const original = await readFile(outputPath);
+    const ExcelJS = (await import("exceljs")).default;
+    const proto = Object.getPrototypeOf(new ExcelJS.Workbook().xlsx) as Xlsx;
+    // Return a valid, but wrong, XLSX to exercise the actual read-back check.
+    vi.spyOn(proto, "writeFile").mockImplementationOnce(async (path) => {
+      await writeFile(path, original);
+    });
+
+    const result = await executeXlsx(overwritePlan(), {
+      inputPath: outputPath, outputPath, allowedSheets: ["Data"],
+      overwrite: true, dryRun: false, now: fixedNow,
+      preconditions: { sheetsMustExist: ["Data"] },
+    });
+
+    expect(result.receipt.status).toBe("blocked");
+    expect(result.receipt.findings[0]?.code).toBe("readback_mismatch");
+    expect(await readFile(outputPath)).toEqual(original);
+    expect(await readdir(dirname(outputPath))).toEqual(["existing.xlsx"]);
+  });
+
+  it.each([false, true])("never clobbers a new destination created during write (overwrite: %s)", async (overwrite) => {
+    const outputPath = await tempFile("raced.xlsx");
+    const original = Buffer.from("file created by another writer");
+    const ExcelJS = (await import("exceljs")).default;
+    const proto = Object.getPrototypeOf(new ExcelJS.Workbook().xlsx) as Xlsx;
+    const write = proto.writeFile;
+    vi.spyOn(proto, "writeFile").mockImplementationOnce(async function (this: Xlsx, path) {
+      await writeFile(outputPath, original, { flag: "wx" });
+      return write.call(this, path);
+    });
+
+    const result = await executeXlsx(basePlan(), { outputPath, overwrite, dryRun: false, now: fixedNow });
+    expect(result.receipt.status).toBe("blocked");
+    expect(result.receipt.findings[0]?.code).toBe("overwrite_refused");
+    expect(await readFile(outputPath)).toEqual(original);
+    expect(await readdir(dirname(outputPath))).toEqual(["raced.xlsx"]);
+  });
+
+  it("does not authorize replacing a different existing workbook using input preconditions", async () => {
+    const inputPath = await tempFile("source.xlsx");
+    const outputPath = await tempFile("target.xlsx");
+    await executeXlsx(basePlan(), { outputPath: inputPath, dryRun: false, now: fixedNow });
+    await executeXlsx(basePlan(), { outputPath, dryRun: false, now: fixedNow });
+    const originalInput = await readFile(inputPath);
+    const originalOutput = await readFile(outputPath);
+    const result = await executeXlsx(overwritePlan(), {
+      inputPath, outputPath, allowedSheets: ["Data"],
+      overwrite: true, dryRun: false, now: fixedNow,
+      preconditions: { sheetsMustExist: ["Data"] },
+    });
+    expect(result.receipt.status).toBe("blocked");
+    expect(result.receipt.findings[0]?.code).toBe("overwrite_input_required");
+    expect(await readFile(inputPath)).toEqual(originalInput);
+    expect(await readFile(outputPath)).toEqual(originalOutput);
+  });
+
+  it("does not replace an existing workbook changed during staging", async () => {
+    const outputPath = await tempFile("existing.xlsx");
+    await executeXlsx(basePlan(), { outputPath, dryRun: false, now: fixedNow });
+    const changed = Buffer.from("a new file from another writer");
+    const ExcelJS = (await import("exceljs")).default;
+    const proto = Object.getPrototypeOf(new ExcelJS.Workbook().xlsx) as Xlsx;
+    const write = proto.writeFile;
+    vi.spyOn(proto, "writeFile").mockImplementationOnce(async function (this: Xlsx, path) {
+      await writeFile(outputPath, changed);
+      return write.call(this, path);
+    });
+    const result = await executeXlsx(overwritePlan(), {
+      inputPath: outputPath, outputPath, allowedSheets: ["Data"],
+      overwrite: true, dryRun: false, now: fixedNow,
+      preconditions: { sheetsMustExist: ["Data"] },
+    });
+    expect(result.receipt.status).toBe("blocked");
+    expect(result.receipt.findings[0]?.code).toBe("overwrite_refused");
+    expect(await readFile(outputPath)).toEqual(changed);
+    expect(await readdir(dirname(outputPath))).toEqual(["existing.xlsx"]);
+  });
+
+  it.skipIf(process.platform === "win32")("leaves a dangling destination symlink untouched", async () => {
+    const outputPath = await tempFile("linked.xlsx");
+    const missing = join(dirname(outputPath), "missing.xlsx");
+    await symlink(missing, outputPath);
+    const result = await executeXlsx(basePlan(), { outputPath, dryRun: false, overwrite: true, now: fixedNow });
+    expect(result.receipt.status).toBe("blocked");
+    expect(result.receipt.findings[0]?.code).toBe("overwrite_refused");
+    expect((await lstat(outputPath)).isSymbolicLink()).toBe(true);
+    await expect(stat(missing)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readdir(dirname(outputPath))).toEqual(["linked.xlsx"]);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses overwriting a symlink even with input preconditions", async () => {
+    const source = await tempFile("source.xlsx");
+    const outputPath = join(dirname(source), "linked.xlsx");
+    await executeXlsx(basePlan(), { outputPath: source, dryRun: false, now: fixedNow });
+    const original = await readFile(source);
+    await symlink(source, outputPath);
+    const result = await executeXlsx(overwritePlan(), {
+      inputPath: source, outputPath, allowedSheets: ["Data"],
+      overwrite: true, dryRun: false, now: fixedNow,
+      preconditions: { sheetsMustExist: ["Data"] },
+    });
+    expect(result.receipt.status).toBe("blocked");
+    expect(result.receipt.findings[0]?.code).toBe("overwrite_input_required");
+    expect((await lstat(outputPath)).isSymbolicLink()).toBe(true);
+    expect(await readFile(source)).toEqual(original);
+  });
+
+  it.skipIf(process.platform === "win32")("preserves restrictive POSIX permissions on a verified overwrite", async () => {
+    const outputPath = await tempFile("private.xlsx");
+    await executeXlsx(basePlan(), { outputPath, dryRun: false, now: fixedNow });
+    await chmod(outputPath, 0o600);
+    const result = await executeXlsx(overwritePlan(), {
+      inputPath: outputPath, outputPath, allowedSheets: ["Data"],
+      overwrite: true, dryRun: false, now: fixedNow,
+      preconditions: { sheetsMustExist: ["Data"] },
+    });
+    expect(result.receipt.status).toBe("applied");
+    expect((await stat(outputPath)).mode & 0o777).toBe(0o600);
+  });
+
+  it("commits a verified overwrite only when the existing guards pass", async () => {
+    const outputPath = await tempFile("existing.xlsx");
+    await executeXlsx(basePlan(), { outputPath, dryRun: false, now: fixedNow });
+    const original = await readFile(outputPath);
+    const result = await executeXlsx(overwritePlan(), {
+      inputPath: outputPath, outputPath, allowedSheets: ["Data"],
+      overwrite: true, dryRun: false, now: fixedNow,
+      preconditions: { sheetsMustExist: ["Data"] },
+    });
+    expect(result.receipt.status).toBe("applied");
+    expect(result.snapshot.sheets[0]?.cells.find((cell) => cell.address === "B2")?.value).toBe(9);
+    expect(await readFile(outputPath)).not.toEqual(original);
+    expect(await readdir(dirname(outputPath))).toEqual(["existing.xlsx"]);
   });
 
   it("blocks default formula writes before creating a file", async () => {

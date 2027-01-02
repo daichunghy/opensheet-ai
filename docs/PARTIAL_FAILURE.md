@@ -6,12 +6,12 @@
 
 ## `.xlsx`
 
-- Dry-run does not create the output file.
-- Apply writes one complete file with ExcelJS `writeFile`.
-- If the output path exists, the adapter blocks with `overwrite_refused` unless `overwrite: true`.
-- There is no append, no mid-file checkpoint, and no retry of a half-written ZIP.
-- After apply, the adapter reads the file back into a snapshot. Cell-level mismatch is a test failure, not a silent success.
-- Timeouts are not retried. Treat an interrupted write as unknown; delete the incomplete file and rerun the full plan.
+- Dry-run does not create the output file or a staging directory.
+- Apply writes and reads back a complete XLSX in a private sibling staging directory; the normalized snapshot must match before publication.
+- A new destination is created with an exclusive filesystem link. If the name already exists (including a dangling link), the adapter refuses to replace it. Filesystems that cannot create this link fail closed.
+- Replacing an existing regular output requires `overwrite: true`, an input that identifies that same file, an explicit sheet allowlist, and state preconditions. The adapter rechecks file identity and modification metadata immediately before renaming the verified artifact into place, preserving ordinary permission bits (not ownership or ACLs).
+- On write or read-back failure, only the private staging directory is cleaned up; an existing output is not deleted or truncated.
+- There is no in-place append, mid-file checkpoint, lock, crash-durability guarantee, or retry of a partial ZIP. Use a trusted destination directory and exclude concurrent in-place edits before an explicit overwrite. A process interrupted before publication may leave a private staging directory; inspect the destination/receipt and only remove the adapter's abandoned staging files before retrying.
 
 ## Not implemented
 

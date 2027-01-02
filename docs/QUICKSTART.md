@@ -37,7 +37,7 @@ node dist/cli.js preview examples/inventory-revenue/intent.json
 node dist/cli.js preview examples/inventory-revenue/intent.json --format text
 ```
 
-`apply-memory` and `apply-xlsx` are dry-run unless `--apply`. Receipts go to stdout. `.xlsx` writes a **new** file; overwrite needs `--overwrite`. To [preview changes to an existing workbook and save a separate copy](XLSX_INPUT_DIAGNOSTICS.md), use `--in` with an explicit sheet allowlist.
+`apply-memory` and `apply-xlsx` are dry-run unless `--apply`. Receipts go to stdout. `.xlsx` writes a **new** file. Replacing an existing file requires the library API with the same input and output, explicit overwrite permission, and state preconditions; the CLI does not expose precondition arguments. To [preview changes to an existing workbook and save a separate copy](XLSX_INPUT_DIAGNOSTICS.md), use `--in` with an explicit sheet allowlist.
 
 `preview` accepts a typed intent directly and prints the compiled plan, plan
 digest, summary, and memory `dry-run` receipt as one JSON object. It does not
