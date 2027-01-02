@@ -10,6 +10,13 @@ The project is deliberately not another spreadsheet chatbot or a direct-write MC
 
 ## Install from npm
 
+**Dependency notice:** the repository's lockfile and npm overrides do not
+protect downstream installations. An ordinary consumer install of the current
+alpha can resolve high-severity ExcelJS transitive advisories. Read the
+[consumer dependency audit and mitigation](https://github.com/daichunghy/opensheet-ai/blob/main/docs/COMPATIBILITY.md#consumer-dependency-audit-note-47)
+before installing or processing workbooks. This remains an alpha, not a
+production security guarantee.
+
 Install the public alpha from the npm registry:
 
 ```bash

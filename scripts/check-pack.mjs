@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { parsePackRecord } from "./npm-json.mjs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -14,10 +15,7 @@ if (result.status !== 0) {
   process.exit(1);
 }
 
-const jsonStart = result.stdout.indexOf("[");
-const jsonText = jsonStart >= 0 ? result.stdout.slice(jsonStart) : result.stdout;
-const payload = JSON.parse(jsonText);
-const files = (Array.isArray(payload) ? payload[0]?.files : payload?.files) ?? [];
+const files = parsePackRecord(result.stdout).files ?? [];
 const paths = files.map((file) => file.path ?? file).sort();
 
 if (paths.length === 0) {
