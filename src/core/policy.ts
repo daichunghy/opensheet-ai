@@ -1,3 +1,4 @@
+import { firstMissingIndex } from "./array.js";
 import { PolicyConfigurationError } from "./errors.js";
 import { operationTouchedCells } from "./plan.js";
 import type { PolicyDecision, PolicyFinding, SheetPlan } from "./types.js";
@@ -46,6 +47,7 @@ function assertPolicy(policy: SheetPolicy): void {
   if (
     policy.allowedSheets !== undefined &&
     (!Array.isArray(policy.allowedSheets) ||
+      firstMissingIndex(policy.allowedSheets) !== undefined ||
       policy.allowedSheets.some((sheet) => typeof sheet !== "string" || sheet.length === 0))
   ) {
     throw new PolicyConfigurationError(

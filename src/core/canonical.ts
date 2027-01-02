@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { firstMissingIndex } from "./array.js";
 
 function canonicalizeValue(value: unknown): string {
   if (value === null) {
@@ -17,6 +18,9 @@ function canonicalizeValue(value: unknown): string {
   }
 
   if (Array.isArray(value)) {
+    if (firstMissingIndex(value) !== undefined) {
+      throw new TypeError("Canonical JSON does not allow sparse arrays.");
+    }
     return `[${value.map((item) => canonicalizeValue(item)).join(",")}]`;
   }
 

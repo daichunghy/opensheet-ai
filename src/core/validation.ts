@@ -1,3 +1,4 @@
+import { firstMissingIndex } from "./array.js";
 import { ERROR_CODES, PlanValidationError, planIssue, RangeParseError } from "./errors.js";
 import type { PlanIssue } from "./errors.js";
 import { parseA1Range, parseColumnName } from "./range.js";
@@ -101,6 +102,19 @@ export function validateSheetName(value: unknown, path: string, issues: PlanIssu
   return true;
 }
 
+function rejectSparseArray(
+  value: readonly unknown[],
+  path: string,
+  code: string,
+  issues: PlanIssue[],
+): boolean {
+  const missing = firstMissingIndex(value);
+  if (missing === undefined) return false;
+  const itemPath = `${path}[${missing}]`;
+  issues.push(planIssue(code, itemPath, `${itemPath} must be present; sparse arrays are not JSON.`));
+  return true;
+}
+
 function validateMatrix(
   value: unknown,
   path: string,
@@ -115,6 +129,8 @@ function validateMatrix(
     return;
   }
 
+  if (rejectSparseArray(value, path, ERROR_CODES.matrix_empty, issues)) return;
+
   let expectedColumns: number | undefined;
   value.forEach((row, rowIndex) => {
     if (!Array.isArray(row) || row.length === 0) {
@@ -128,6 +144,13 @@ function validateMatrix(
     if (row.length !== expectedColumns) {
       issues.push(planIssue(ERROR_CODES.matrix_not_rectangular, path, `${path} must be rectangular.`));
     }
+
+    if (rejectSparseArray(
+      row,
+      `${path}[${rowIndex}]`,
+      formulaMode ? ERROR_CODES.formula_not_explicit : ERROR_CODES.invalid_cell_value,
+      issues,
+    )) return;
 
     row.forEach((item, columnIndex) => {
       const itemPath = `${path}[${rowIndex}][${columnIndex}]`;
@@ -186,6 +209,9 @@ function validateRule(value: unknown, path: string, issues: PlanIssue[]): value 
   if (value["kind"] === "list") {
     validateAllowedKeys(value, ["kind", "values", "allowBlank"], path, issues);
     const values = value["values"];
+    if (Array.isArray(values) && rejectSparseArray(
+      values, `${path}.values`, ERROR_CODES.invalid_validation_rule, issues,
+    )) return false;
     if (
       !Array.isArray(values) ||
       values.length === 0 ||
@@ -357,6 +383,7 @@ function validateOperation(value: unknown, index: number, issues: PlanIssue[]): 
         );
         return true;
       }
+      if (rejectSparseArray(widths, `${path}.widths`, ERROR_CODES.invalid_column_width, issues)) return false;
       widths.forEach((entry, widthIndex) => {
         const widthPath = `${path}.widths[${widthIndex}]`;
         if (!isRecord(entry)) {
@@ -456,7 +483,7 @@ export function assertSheetPlan(value: unknown): asserts value is SheetPlan {
   const operations = value["operations"];
   if (!Array.isArray(operations) || operations.length === 0) {
     issues.push(planIssue(ERROR_CODES.empty_operations, "operations", "operations must be a non-empty array."));
-  } else {
+  } else if (!rejectSparseArray(operations, "operations", ERROR_CODES.invalid_operation, issues)) {
     operations.forEach((operation, index) => validateOperation(operation, index, issues));
     const ids = operations
       .filter(isRecord)

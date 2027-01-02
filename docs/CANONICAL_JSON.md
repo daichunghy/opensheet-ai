@@ -12,7 +12,7 @@ OpenSheet-AI plan and workbook-state digests use a **small custom canonical JSON
 3. finite number → `JSON.stringify` (this dialect currently emits `-0` as `0` because `JSON.stringify(-0)` is `0`)
 4. non-finite numbers (`NaN`, `Infinity`, `-Infinity`) → reject
 5. `undefined` as an object value → reject
-6. array → `[` + canonical items joined by `,` + `]`
+6. dense array → `[` + canonical items joined by `,` + `]`; reject missing or inherited indices (use explicit `null` for a blank cell)
 7. object → keys sorted by UTF-16 code unit, then `{` + `"key":value` pairs + `}`
 8. other types → reject
 
