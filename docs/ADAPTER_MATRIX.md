@@ -14,7 +14,7 @@
 | `set-column-widths` | supported | supported | not implemented |
 | dry-run | non-mutating clone | no file written | — |
 | apply | cloned workbook | new `.xlsx` file | — |
-| overwrite existing target | n/a | blocked unless `overwrite=true` | — |
+| overwrite existing target | n/a | same regular input/output, `overwrite=true` and state preconditions required | — |
 | read existing workbook | JSON memory object | allowlist required; media/merges/images fail closed | — |
 | formula recalculation | no | no | — |
 

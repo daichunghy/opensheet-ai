@@ -1,5 +1,6 @@
-import { existsSync } from "node:fs";
-import { unlink } from "node:fs/promises";
+import { existsSync, lstatSync, realpathSync, type BigIntStats } from "node:fs";
+import { chmod, link, mkdtemp, rename, rm } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import ExcelJS from "exceljs";
 import type { SheetAdapter } from "../core/adapter.js";
 import {
@@ -363,6 +364,18 @@ export async function executeXlsx(
   const executedAt = (options.now ?? (() => new Date().toISOString()))();
   const dryRun = options.dryRun ?? true;
   const empty = createEmptyWorkbook(plan.target.workbook);
+  const destination = resolve(options.outputPath);
+  // Record existence before asynchronous reads, never upgrade permission to
+  // replace a destination that appeared later.
+  const outputExists = existsSync(destination);
+  let originalOutput: BigIntStats | undefined;
+  if (!dryRun && outputExists && options.overwrite === true) {
+    try {
+      originalOutput = lstatSync(destination, { bigint: true });
+    } catch {
+      // A disappearing or inaccessible destination is not safe to replace.
+    }
+  }
   const hasStatePrecondition = (options.preconditions && (
     options.preconditions.workbookDigest !== undefined ||
     (options.preconditions.rangeDigests?.length ?? 0) > 0 ||
@@ -377,7 +390,7 @@ export async function executeXlsx(
     } catch {
       receiptInput = empty;
     }
-  } else if (existsSync(options.outputPath)) {
+  } else if (outputExists) {
     try {
       receiptInput = await readToMemory(options.outputPath, plan.target.workbook, false);
     } catch {
@@ -407,7 +420,7 @@ export async function executeXlsx(
     }
   }
 
-  if (!dryRun && existsSync(options.outputPath) && options.overwrite !== true) {
+  if (!dryRun && outputExists && options.overwrite !== true) {
     return {
       workbook: empty,
       snapshot: snapshotMemoryWorkbook(empty),
@@ -426,7 +439,7 @@ export async function executeXlsx(
     };
   }
 
-  if (!dryRun && existsSync(options.outputPath) && options.overwrite === true && !options.inputPath) {
+  if (!dryRun && outputExists && options.overwrite === true && !options.inputPath) {
     return {
       workbook: empty,
       snapshot: snapshotMemoryWorkbook(empty),
@@ -443,7 +456,7 @@ export async function executeXlsx(
     };
   }
 
-  if (!dryRun && existsSync(options.outputPath) && options.overwrite === true && !hasStatePrecondition) {
+  if (!dryRun && outputExists && options.overwrite === true && !hasStatePrecondition) {
     return {
       workbook: empty,
       snapshot: snapshotMemoryWorkbook(empty),
@@ -513,6 +526,28 @@ export async function executeXlsx(
     }
   }
 
+  if (!dryRun && outputExists && options.overwrite === true) {
+    // Preconditions are evaluated against inputPath. They cannot authorize
+    // replacing a separate existing file or a symbolic link.
+    let sameDestination = false;
+    try {
+      sameDestination = originalOutput?.isFile() === true && options.inputPath !== undefined
+        && realpathSync(options.inputPath) === realpathSync(destination);
+    } catch {
+      // Fail closed on changed or inaccessible paths.
+    }
+    if (!sameDestination) {
+      return {
+        workbook: input,
+        snapshot: snapshotMemoryWorkbook(input),
+        receipt: blocked(compiled.plan, compiled.digest, [{
+          code: "overwrite_input_required",
+          message: "Overwriting requires inputPath to identify the existing regular output file.",
+        }], executedAt, input),
+      };
+    }
+  }
+
   const policy: SheetPolicy = options.policy ?? DEFAULT_POLICY;
   const result = executeInMemory(compiled.plan, input, {
     ...options,
@@ -554,14 +589,19 @@ export async function executeXlsx(
     };
   }
 
-  const excel = writeMemoryToExcel(result.workbook);
+  let stagingDirectory: string | undefined;
+  let publishingNew = false;
   try {
-    await excel.xlsx.writeFile(options.outputPath);
-    const readBack = await excelToSnapshot(options.outputPath, plan.target.workbook);
+    // Verify a private sibling artifact before touching the final destination.
+    // Using the same filesystem allows atomic publication without copying.
+    stagingDirectory = await mkdtemp(join(dirname(destination), ".opensheet-"));
+    const staged = join(stagingDirectory, "workbook.xlsx");
+    const excel = writeMemoryToExcel(result.workbook);
+    await excel.xlsx.writeFile(staged);
+    const readBack = await excelToSnapshot(staged, plan.target.workbook);
     const actualAfterDigest = digestSnapshot(readBack);
     const projectedAfterDigest = digestSnapshot(snapshot);
     if (actualAfterDigest !== projectedAfterDigest) {
-      await unlink(options.outputPath).catch(() => undefined);
       return {
         workbook: input,
         snapshot: snapshotMemoryWorkbook(input),
@@ -570,12 +610,38 @@ export async function executeXlsx(
           compiled.digest,
           [{
             code: "readback_mismatch",
-            message: "The written .xlsx snapshot does not match the projected workbook; output was removed.",
+            message: "The staged .xlsx snapshot does not match the projected workbook; the destination was not changed.",
           }],
           executedAt,
           input,
         ),
       };
+    }
+    if (outputExists) {
+      // Do not widen ordinary filesystem permissions when replacing a file.
+      if (originalOutput) await chmod(staged, Number(originalOutput.mode & 0o777n));
+      // Recheck the observed file immediately before replacement. This is not
+      // a filesystem lock; callers must exclude concurrent in-place editors.
+      const current = lstatSync(destination, { bigint: true });
+      if (!originalOutput || !current.isFile()
+        || current.dev !== originalOutput.dev || current.ino !== originalOutput.ino
+        || current.size !== originalOutput.size || current.mtimeNs !== originalOutput.mtimeNs
+        || current.ctimeNs !== originalOutput.ctimeNs) {
+        return {
+          workbook: input,
+          snapshot: snapshotMemoryWorkbook(input),
+          receipt: blocked(compiled.plan, compiled.digest, [{
+            code: "overwrite_refused",
+            message: "The existing output changed during execution; it was not replaced.",
+          }], executedAt, input),
+        };
+      }
+      await rename(staged, destination);
+    } else {
+      // Creating a hard link fails atomically if a destination already exists,
+      // including a dangling symlink. Do not fall back to a clobbering copy.
+      publishingNew = true;
+      await link(staged, destination);
     }
     return {
       workbook: result.workbook,
@@ -589,21 +655,31 @@ export async function executeXlsx(
       },
     };
   } catch (error) {
-    await unlink(options.outputPath).catch(() => undefined);
+    const appeared = publishingNew && error !== null && typeof error === "object"
+      && "code" in error && error.code === "EEXIST";
     return {
       workbook: input,
       snapshot: snapshotMemoryWorkbook(input),
       receipt: blocked(
         compiled.plan,
         compiled.digest,
-        [{
+        appeared ? [{
+          code: "overwrite_refused",
+          message: "The output destination appeared during execution; it was not replaced.",
+        }] : [{
           code: "xlsx_write_failed",
-          message: error instanceof Error ? `The .xlsx write failed: ${error.message}` : "The .xlsx write failed.",
+          message: publishingNew
+            ? `Could not publish the verified .xlsx via an exclusive hard link. Check output permissions or retry on a hard-link-capable local volume, then copy the verified file to the desired destination without overwriting an existing file.${error instanceof Error ? ` (${error.message})` : ""}`
+            : error instanceof Error ? `The .xlsx write failed: ${error.message}` : "The .xlsx write failed.",
         }],
         executedAt,
         input,
       ),
     };
+  } finally {
+    // Never unlink the caller's destination on failure. Only the adapter's
+    // private staging directory is eligible for cleanup.
+    if (stagingDirectory) await rm(stagingDirectory, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 

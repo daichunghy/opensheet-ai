@@ -133,12 +133,14 @@ Usage:
   opensheet-ai preview <intent.json> [--format json|text] [--in <workbook.json>] [--print-workbook]
   opensheet-ai validate <plan.json>
   opensheet-ai apply-memory <plan.json> [workbook.json] [--apply] [--print-workbook]
-  opensheet-ai apply-xlsx <plan.json> --out <file.xlsx> [--in <file.xlsx>] [--apply] [--overwrite] [--allow-sheet Name]
+  opensheet-ai apply-xlsx <plan.json> --out <file.xlsx> [--in <file.xlsx>] [--apply] [--allow-sheet Name]
   opensheet-ai verify-receipt <receipt.json> <plan.json> [workbook.json]
 
 compile accepts module=scale-bank, module=gap-map, or module=kpi-threshold.
 preview accepts the same typed intent JSON directly and returns the compiled plan, digest, summary, and memory dry-run receipt. Use --format text for a concise human-readable summary; JSON is the default.
 apply-memory and apply-xlsx are dry-run by default; --apply writes a cloned workbook or a new .xlsx file.
+Existing-file replacement requires the library API with matching input/output and state preconditions; the CLI cannot replace existing files.
+New XLSX output requires a hard-link-capable destination volume.
 Output is the receipt. Add --print-workbook to include the in-memory workbook object.
 validate uses compilePlan, not a JSON Schema engine.
 `);
