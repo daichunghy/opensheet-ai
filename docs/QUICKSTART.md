@@ -39,6 +39,8 @@ node dist/cli.js preview examples/inventory-revenue/intent.json --format text
 
 `apply-memory` and `apply-xlsx` are dry-run unless `--apply`. Receipts go to stdout. `.xlsx` writes a **new** file. Replacing an existing file requires the library API with the same input and output, explicit overwrite permission, and state preconditions; the CLI does not expose precondition arguments. To [preview changes to an existing workbook and save a separate copy](XLSX_INPUT_DIAGNOSTICS.md), use `--in` with an explicit sheet allowlist.
 
+If the new-file write reports that an exclusive hard link could not be created, check permissions and export to a new filename on a local volume that supports hard links. For example, exFAT and FAT32 USB drives [do not support hard links](https://learn.microsoft.com/en-us/windows/win32/fileio/filesystem-functionality-comparison#functionality). Copy the verified output to a new filename on that drive afterwards. The CLI does not fall back to overwriting or a partial copy.
+
 `preview` accepts a typed intent directly and prints the compiled plan, plan
 digest, summary, and memory `dry-run` receipt as one JSON object. It does not
 write a file by default. Use `--in <workbook.json>` to preview against a

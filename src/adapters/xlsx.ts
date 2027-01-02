@@ -590,6 +590,7 @@ export async function executeXlsx(
   }
 
   let stagingDirectory: string | undefined;
+  let publishingNew = false;
   try {
     // Verify a private sibling artifact before touching the final destination.
     // Using the same filesystem allows atomic publication without copying.
@@ -639,6 +640,7 @@ export async function executeXlsx(
     } else {
       // Creating a hard link fails atomically if a destination already exists,
       // including a dangling symlink. Do not fall back to a clobbering copy.
+      publishingNew = true;
       await link(staged, destination);
     }
     return {
@@ -653,7 +655,7 @@ export async function executeXlsx(
       },
     };
   } catch (error) {
-    const appeared = !outputExists && error !== null && typeof error === "object"
+    const appeared = publishingNew && error !== null && typeof error === "object"
       && "code" in error && error.code === "EEXIST";
     return {
       workbook: input,
@@ -666,7 +668,9 @@ export async function executeXlsx(
           message: "The output destination appeared during execution; it was not replaced.",
         }] : [{
           code: "xlsx_write_failed",
-          message: error instanceof Error ? `The .xlsx write failed: ${error.message}` : "The .xlsx write failed.",
+          message: publishingNew
+            ? `Could not publish the verified .xlsx via an exclusive hard link. Check output permissions or retry on a hard-link-capable local volume, then copy the verified file to the desired destination without overwriting an existing file.${error instanceof Error ? ` (${error.message})` : ""}`
+            : error instanceof Error ? `The .xlsx write failed: ${error.message}` : "The .xlsx write failed.",
         }],
         executedAt,
         input,

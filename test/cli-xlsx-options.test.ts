@@ -17,6 +17,14 @@ function capture() {
 }
 
 describe("XLSX CLI option values", () => {
+  it("does not advertise CLI overwrite as a supported replacement operation", async () => {
+    const io = capture();
+    expect(await runCli(["--help"], io)).toBe(0);
+    const usage = io.output().split("\n").find((line) => line.includes("apply-xlsx <plan.json>"));
+    expect(usage).not.toContain("[--overwrite]");
+    expect(io.output()).toContain("Existing-file replacement requires the library API");
+  });
+
   it.each([
     { before: [], after: ["--out", "--overwrite"], message: "--out requires <file.xlsx>." },
     { before: ["--out"], after: ["--in", "--overwrite"], message: "--in requires <file.xlsx>." },
